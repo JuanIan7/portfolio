@@ -4,7 +4,7 @@ Site do portfólio de serviços (sites, sistemas e planilhas sob medida), feito 
 
 - `index.html`: portfólio, previsão de valores e formulário de pedido.
 - `comecar/`: primeiros passos do cliente (vídeos do GitHub e da Hostinger, com legenda).
-- `privacidade/`: política de privacidade do site e do aplicativo de uso privado Hermes Claudia.
+- `privacidade/`: política de privacidade do site e dos aplicativos de uso privado Hermes Claudia e Leitor de E-mails Pessoal (Correio Radar).
 - `claudia/`: página inicial do aplicativo Hermes Claudia (exigida pelo Google para tirar o app do modo de teste).
 - `assets/config.js`: liga o formulário (endereço do Apps Script). Vazio = modo de prévia, nada é enviado.
 
