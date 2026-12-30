@@ -172,6 +172,18 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
 .dupla { display:grid; gap:22px; }
 .aceite { display:grid; grid-template-columns:26px 1fr; gap:12px; font-size:.94rem; }
 .aceite input { width:24px; height:24px; accent-color:var(--escuro); margin:2px 0 0; }
+.falta { margin:8px 0 0; color:#A3201A; font-weight:700; font-size:.94rem; }
+.com-falta .escolha, .com-falta textarea { border-color:#A3201A; }
+.campo.com-falta input { border-bottom-color:#A3201A; border-bottom-width:3px; }
+.mais { border:2px solid #D9C7B8; border-radius:14px; background:var(--papel); }
+.mais summary { padding:15px 16px; font-weight:700; color:var(--preto); cursor:pointer; min-height:48px; }
+.mais summary small { font-weight:500; color:var(--cinza); }
+.mais-corpo { display:grid; gap:24px; padding:6px 16px 20px; }
+.ja-pronto { background:var(--claro); border-left:5px solid var(--laranja); border-radius:10px; padding:13px 15px; color:var(--preto); margin:0 0 20px; }
+.enviado { background:#EEF8F0; border:2px solid #1F7A3A; border-radius:14px; padding:22px 20px; outline:0; }
+.enviado h3 { font-size:1.6rem; margin-bottom:10px; }
+.enviado p { margin:0 0 12px; }
+.enviado button { min-height:46px; padding:0 20px; border:2px solid var(--preto); border-radius:999px; background:#fff; color:var(--preto); font:inherit; font-weight:700; cursor:pointer; }
 .pote { position:absolute; left:-9999px; }
 .prancheta form .botao { min-height:60px; font-size:1.08rem; background:var(--laranja); color:var(--preto) !important; justify-self:start; padding:0 40px; width:100%; }
 .prancheta form .botao:hover { background:var(--preto); color:#fff !important; }
@@ -314,8 +326,10 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
       <div class="prancheta" id="pedido">
         <p class="oi"><img src="assets/fotos/juan-rosto.jpg?v=3" alt="" width="58" height="58" loading="lazy"><span>Sou eu quem lê o seu pedido.</span></p>
         <h2>Faça o seu pedido</h2>
-        <p class="sub mao" style="font-size:1.6rem">sem compromisso, leva uns 3 minutos</p>
+        <p class="sub mao" id="pedido-sub" style="font-size:1.6rem">sem compromisso, leva uns 2 minutos</p>
+        <p class="ja-pronto" id="ja-pronto" hidden></p>
         <p class="previa" id="previa">Prévia do site: o envio ainda não está ligado. Ao tocar em "Enviar pedido", o resumo aparece aqui embaixo e nada é enviado.</p>
+        <div class="enviado" id="enviado" tabindex="-1" hidden></div>
         <form id="form-pedido" novalidate>
         <fieldset>
           <legend>O que você precisa?</legend>
@@ -332,11 +346,11 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
 
         <div class="campo">
           <label class="rot" for="descricao">Conte com as suas palavras <small>(o que o negócio faz e o que você quer resolver)</small></label>
-          <textarea id="descricao" name="descricao" required maxlength="2000" placeholder="Ex.: tenho uma barbearia e quero que o cliente marque horário pelo celular."></textarea>
+          <textarea id="descricao" name="descricao" required maxlength="2000" rows="5" placeholder="Ex.: tenho uma barbearia e quero que o cliente marque horário pelo celular."></textarea>
           <div class="falar" id="falar" hidden>
             <button type="button" class="microfone" id="microfone" aria-pressed="false" aria-describedby="falar-dica">
               <span class="bola" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
-              <span id="microfone-rot">Segure para falar</span>
+              <span id="microfone-rot">Toque para falar</span>
             </button>
             <p class="falar-dica" id="falar-dica" role="status" aria-live="polite"></p>
             <p class="ouvindo" id="ouvindo" aria-live="polite" hidden></p>
@@ -344,17 +358,7 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
           <p class="falar-dica" id="falar-sem" hidden>Prefere falar? Neste navegador o botão de falar não funciona; no celular, use o microfone do teclado.</p>
         </div>
 
-        <div class="guia-ia" id="guia-ia" hidden>
-          <p class="guia-ia-titulo"><span class="selo-ia" aria-hidden="true">IA</span> Quer ajuda para detalhar o pedido?</p>
-          <p class="guia-ia-nota" id="guia-ia-nota" role="status" aria-live="polite">Depois de contar o que precisa, toque no botão: uma inteligência artificial do Google lê o tipo de pedido e o que você contou e sugere perguntas para o seu caso. Não coloque dados pessoais na descrição.</p>
-          <button type="button" class="botao-ia" id="pedir-ia">Ver perguntas para o meu caso</button>
-        </div>
 
-        <div class="guia" id="guia" hidden>
-          <p class="guia-titulo">Só mais umas perguntas rápidas</p>
-          <p class="guia-sub">Responder é opcional. Ajuda a proposta a sair certa de primeira.</p>
-          <div class="guia-lista" id="guia-lista"></div>
-        </div>
 
         <div class="dupla">
           <div class="campo">
@@ -392,24 +396,50 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
           </div>
         </fieldset>
 
+
+
+
+        <fieldset>
+          <legend>Quanto pensa em investir? <small>(só para eu propor algo do tamanho certo)</small></legend>
+          <div class="opcoes">
+            <label class="escolha"><input type="radio" name="investimento" value="Até R$ 1.000">Até R$ 1.000</label>
+            <label class="escolha"><input type="radio" name="investimento" value="R$ 1.000 a 2.500">R$ 1.000 a 2.500</label>
+            <label class="escolha"><input type="radio" name="investimento" value="R$ 2.500 a 4.500">R$ 2.500 a 4.500</label>
+            <label class="escolha"><input type="radio" name="investimento" value="Acima de R$ 4.500">Acima de R$ 4.500</label>
+            <label class="escolha"><input type="radio" name="investimento" value="Ainda não sei" checked>Ainda não sei</label>
+          </div>
+        </fieldset>
+
+
+        <details class="mais" id="mais">
+          <summary>Quer detalhar mais? <small>(opcional, ajuda a proposta a sair certa de primeira)</small></summary>
+          <div class="mais-corpo">
+        <div class="guia-ia" id="guia-ia" hidden>
+          <p class="guia-ia-titulo"><span class="selo-ia" aria-hidden="true">IA</span> Quer ajuda para detalhar o pedido?</p>
+          <p class="guia-ia-nota" id="guia-ia-nota" role="status" aria-live="polite">Depois de contar o que precisa, toque no botão: uma inteligência artificial do Google lê o tipo de pedido e o que você contou e sugere perguntas para o seu caso. Não coloque dados pessoais na descrição.</p>
+          <button type="button" class="botao-ia" id="pedir-ia">Ver perguntas para o meu caso</button>
+        </div>
+        <div class="guia" id="guia" hidden>
+          <p class="guia-titulo">Só mais umas perguntas rápidas</p>
+          <p class="guia-sub">Responder é opcional. Ajuda a proposta a sair certa de primeira.</p>
+          <div class="guia-lista" id="guia-lista"></div>
+        </div>
         <fieldset>
           <legend>Qual celular você usa?</legend>
           <div class="opcoes tres">
             <label class="escolha"><input type="radio" name="celular" value="Android">Android</label>
             <label class="escolha"><input type="radio" name="celular" value="iPhone (iOS)">iPhone (iOS)</label>
-            <label class="escolha"><input type="radio" name="celular" value="Não sei ou outro" checked>Não sei ou outro</label>
+            <label class="escolha"><input type="radio" name="celular" value="Não sei ou outro">Não sei ou outro</label>
           </div>
         </fieldset>
-
         <fieldset>
           <legend>Usa serviços do Google com frequência? <small>(Gmail, Drive, Agenda, Planilhas)</small></legend>
           <div class="opcoes tres">
             <label class="escolha"><input type="radio" name="google" value="Uso bastante">Uso bastante</label>
             <label class="escolha"><input type="radio" name="google" value="Uso pouco">Uso pouco</label>
-            <label class="escolha"><input type="radio" name="google" value="Quase não uso" checked>Quase não uso</label>
+            <label class="escolha"><input type="radio" name="google" value="Quase não uso">Quase não uso</label>
           </div>
         </fieldset>
-
         <fieldset>
           <legend>Tem alguma assinatura ativa? <small>(opcional; ajuda a aproveitar o que você já paga)</small></legend>
           <div class="opcoes">
@@ -443,18 +473,6 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
             <input id="assin_outra" name="assin_outra" type="text" maxlength="60" autocomplete="off" placeholder="Ex.: Canva, Adobe, plano de hospedagem">
           </div>
         </fieldset>
-
-        <fieldset>
-          <legend>Quanto pensa em investir? <small>(só para eu propor algo do tamanho certo)</small></legend>
-          <div class="opcoes">
-            <label class="escolha"><input type="radio" name="investimento" value="Até R$ 1.000">Até R$ 1.000</label>
-            <label class="escolha"><input type="radio" name="investimento" value="R$ 1.000 a 2.500">R$ 1.000 a 2.500</label>
-            <label class="escolha"><input type="radio" name="investimento" value="R$ 2.500 a 4.500">R$ 2.500 a 4.500</label>
-            <label class="escolha"><input type="radio" name="investimento" value="Acima de R$ 4.500">Acima de R$ 4.500</label>
-            <label class="escolha"><input type="radio" name="investimento" value="Ainda não sei" checked>Ainda não sei</label>
-          </div>
-        </fieldset>
-
         <fieldset>
           <legend>Como prefere que eu responda?</legend>
           <div class="opcoes tres">
@@ -463,8 +481,10 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
             <label class="escolha"><input type="radio" name="atendimento" value="Chamada de vídeo">Chamada de vídeo</label>
           </div>
         </fieldset>
+          </div>
+        </details>
 
-        <label class="pote" aria-hidden="true">Deixe este campo vazio<input type="text" name="site_da_empresa" tabindex="-1" autocomplete="off"></label>
+        <div class="pote" aria-hidden="true"><input type="text" name="conferencia_x9" tabindex="-1" autocomplete="one-time-code" data-1p-ignore data-lpignore="true"></div>
 
         <label class="aceite">
           <input type="checkbox" name="aceite" required>
@@ -488,6 +508,6 @@ label.rot small, legend small { font-weight:500; color:var(--cinza); }
 </footer>
 
 <script src="assets/config.js?v=7"></script>
-<script src="assets/app.js?v=14"></script>
+<script src="assets/app.js?v=15"></script>
 </body>
 </html>

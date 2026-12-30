@@ -47,8 +47,8 @@
   var ouvindo = document.getElementById("ouvindo");
   var dicaFalar = document.getElementById("falar-dica");
   var semFalar = document.getElementById("falar-sem");
-  var DICA = "Segure o botão e fale. Ao soltar, a fala vira texto para você conferir e mudar.";
-  var fala = { ativo: false, rec: null, acumulado: "", sessao: "", parcial: "", erro: "", apertouEm: 0, travado: false };
+  var DICA = "Toque, fale e toque de novo para parar. A fala vira texto para você conferir.";
+  var fala = { ativo: false, rec: null, acumulado: "", sessao: "", parcial: "", erro: "" };
 
   function Reconhecedor() { return window.SpeechRecognition || window.webkitSpeechRecognition; }
 
@@ -105,7 +105,7 @@
     if (fala.ativo) return;
     fala.ativo = true; fala.acumulado = ""; fala.erro = "";
     microfone.setAttribute("aria-pressed", "true");
-    rotMicrofone.textContent = fala.travado ? "Toque para terminar" : "Solte para terminar";
+    rotMicrofone.textContent = "Toque para terminar";
     ouvindo.hidden = false;
     dicaFalar.textContent = DICA;
     pintarFala();
@@ -120,9 +120,9 @@
   }
 
   function concluirFala() {
-    fala.ativo = false; fala.travado = false;
+    fala.ativo = false;
     microfone.setAttribute("aria-pressed", "false");
-    rotMicrofone.textContent = "Segure para falar";
+    rotMicrofone.textContent = "Toque para falar";
     ouvindo.hidden = true;
     var texto = limpar(fala.acumulado, 2000);
     fala.acumulado = "";
@@ -141,7 +141,7 @@
       if (descricao.value.length > 2000) descricao.value = descricao.value.slice(0, 2000);
       descricao.focus({ preventScroll: true });
       descricao.setSelectionRange(descricao.value.length, descricao.value.length);
-      montarGuia();
+      montarGuia(); guardarRascunho(); conferirFaltas();
     }
   }
 
@@ -149,29 +149,8 @@
     if (Reconhecedor()) {
       caixaFalar.hidden = false;
       dicaFalar.textContent = DICA;
-      microfone.addEventListener("pointerdown", function (ev) {
-        if (ev.button) return;
-        ev.preventDefault();
-        if (fala.travado) return;            // toque rápido deixou ligado: o próximo toque desliga (no pointerup)
-        fala.apertouEm = Date.now();
-        try { microfone.setPointerCapture(ev.pointerId); } catch (e) {}
-        comecarFala();
-      });
-      var soltar = function () {
-        if (!fala.ativo) return;
-        if (fala.travado) { pararFala(); return; }
-        // Toque rápido (não segurou): fica ouvindo até tocar de novo.
-        if (Date.now() - fala.apertouEm < 350) { fala.travado = true; rotMicrofone.textContent = "Toque para terminar"; return; }
-        pararFala();
-      };
-      microfone.addEventListener("pointerup", soltar);
-      microfone.addEventListener("pointercancel", function () { if (fala.ativo && !fala.travado) pararFala(); });
-      microfone.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
-      // Teclado (Enter ou espaço): liga e desliga.
-      microfone.addEventListener("click", function (ev) {
-        if (ev.detail !== 0) return;
-        if (fala.ativo) pararFala(); else { fala.travado = true; comecarFala(); }
-      });
+      // Um toque liga, outro desliga (segurar o botão no celular abria a seleção de texto).
+      microfone.addEventListener("click", function () { if (fala.ativo) pararFala(); else comecarFala(); });
     } else if (semFalar) {
       semFalar.hidden = false;
     }
@@ -380,7 +359,7 @@
       acao: "perguntas", opcao: opcao, descricao: texto,
       // Tudo o que o formulário já pergunta, para a IA não repetir (prazo, domínio, investimento etc.).
       ja: (BANCO[opcao] || []).map(function (q) { return q.p; }).concat(PERGUNTAS_DO_FORMULARIO).slice(0, 8),
-      site_da_empresa: limpar(new FormData(form).get("site_da_empresa"), 100),
+      site_da_empresa: limpar(new FormData(form).get("conferencia_x9"), 100),
       segundos: Math.round((Date.now() - abertoEm) / 1000)
     };
     var chamada = cfg.endpoint
@@ -420,7 +399,7 @@
     });
     return {
       p: "O que já usa:",
-      r: limpar("Celular: " + limpar(d.get("celular"), 30) + "; Google: " + limpar(d.get("google"), 30) +
+      r: limpar("Celular: " + (limpar(d.get("celular"), 30) || "não informou") + "; Google: " + (limpar(d.get("google"), 30) || "não informou") +
         "; Assinaturas: " + (assin.length ? assin.join(", ") : "não informou"), 300)
     };
   }
@@ -462,7 +441,95 @@
     descricao.addEventListener("input", function () { clearTimeout(espera); espera = setTimeout(montarGuia, 900); });
   }
   form.addEventListener("reset", function () { respostas = {}; perguntasIA = []; guiaAtual = ""; setTimeout(montarGuia, 0); });
+
+  // ---------------------------------------------------------------------------
+  // Rascunho: o que a pessoa escreve fica neste aparelho até o pedido ser enviado.
+  // ---------------------------------------------------------------------------
+  var RASCUNHO = "pedido-rascunho";
+  var TEXTOS = ["descricao", "nome", "whatsapp", "cidade", "prazo", "ia_outra", "assin_outra"];
+  var ESCOLHAS = ["opcao", "ja_tem", "investimento", "atendimento", "celular", "google", "assinatura", "assinatura_ia"];
+
+  function aplicar(v) {
+    if (!v || typeof v !== "object") return;
+    TEXTOS.forEach(function (n) {
+      var c = form.elements[n];
+      if (!c || typeof v[n] !== "string" || !v[n]) return;
+      if (c.tagName === "SELECT" && !Array.prototype.some.call(c.options, function (o) { return o.value === v[n]; })) return;
+      c.value = c.tagName === "TEXTAREA" ? limpar(v[n], 2000) : limpar(v[n], 120);
+    });
+    ESCOLHAS.forEach(function (n) {
+      var quer = [].concat(v[n] || []);
+      if (!quer.length) return;
+      form.querySelectorAll('input[name="' + n + '"]').forEach(function (i) { i.checked = quer.indexOf(i.value) !== -1; });
+    });
+    if (v.respostas && typeof v.respostas === "object") Object.keys(v.respostas).forEach(function (k) {
+      if (/^[a-z_]{3,30}$/.test(k) && typeof v.respostas[k] === "string") respostas[k] = limpar(v.respostas[k], 300);
+    });
+    guiaAtual = "";
+    atualizarSubAssinaturas();
+  }
+  function guardarRascunho() {
+    var d = new FormData(form), v = { respostas: respostas };
+    TEXTOS.forEach(function (n) { v[n] = String(d.get(n) || ""); });
+    ESCOLHAS.forEach(function (n) { v[n] = d.getAll(n); });
+    try { localStorage.setItem(RASCUNHO, JSON.stringify(v)); } catch (e) { /* sem espaço ou navegação privada */ }
+  }
+  function apagarRascunho() { try { localStorage.removeItem(RASCUNHO); } catch (e) {} }
+
+  // Link com o pedido já preenchido: https://juanian7.systems/#pedido=<dados em base64>.
+  // O que vem depois do # não sai do aparelho de quem abre.
+  function lerLink() {
+    var m = location.hash.match(/^#pedido=([A-Za-z0-9_-]{8,6000})$/);
+    if (!m) return null;
+    try {
+      var bin = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, function (c) { return c.charCodeAt(0); })));
+    } catch (e) { return null; }
+  }
+  var doLink = lerLink();
+  if (doLink) {
+    aplicar(doLink);
+    history.replaceState(null, "", location.pathname + location.search + "#pedido");
+    var pronto = document.getElementById("ja-pronto");
+    pronto.textContent = "Já preenchi com o que você me respondeu. Confira, complete o WhatsApp e quanto pensa em investir, e envie.";
+    pronto.hidden = false;
+    document.getElementById("pedido-sub").textContent = "falta pouco, leva 1 minuto";
+    var irAoPedido = function () { document.getElementById("pedido").scrollIntoView(); };
+    irAoPedido(); window.addEventListener("load", irAoPedido);
+  } else {
+    try { aplicar(JSON.parse(localStorage.getItem(RASCUNHO))); } catch (e) { /* rascunho ilegível: começa em branco */ }
+  }
+  form.addEventListener("input", function () { guardarRascunho(); conferirFaltas(); });
+  form.addEventListener("change", function () { guardarRascunho(); conferirFaltas(); });
   montarGuia();
+
+  // Cada falta aparece no próprio campo, e a tela vai até a primeira.
+  var REGRAS = [
+    ["opcao", function (d) { return !!d.get("opcao"); }, "Escolha uma das opções acima."],
+    ["descricao", function (d) { return limpar(d.get("descricao"), 2000).length >= 10; }, "Conte em uma frase o que você precisa."],
+    ["nome", function (d) { return limpar(d.get("nome"), 120).length >= 2; }, "Escreva o seu nome."],
+    ["whatsapp", function (d) { return String(d.get("whatsapp") || "").replace(/\D/g, "").length >= 10; }, "Escreva o número com DDD. Ex.: 21 99999-9999."],
+    ["aceite", function (d) { return !!d.get("aceite"); }, "Marque esta caixa para eu poder responder."]
+  ];
+  var jaTentou = false;
+  function conferirFaltas() {
+    if (!jaTentou) return [];
+    var d = new FormData(form), faltam = [];
+    REGRAS.forEach(function (r) {
+      var campo = form.querySelector('[name="' + r[0] + '"]'), caixa = campo.closest("fieldset, .campo, .aceite");
+      var id = "falta-" + r[0], nota = document.getElementById(id), certo = r[1](d);
+      if (!certo) faltam.push(campo);
+      if (!certo && !nota) {
+        nota = document.createElement("p"); nota.className = "falta"; nota.id = id; nota.textContent = r[2];
+        if (r[0] === "aceite") caixa.after(nota); else caixa.appendChild(nota);
+        campo.setAttribute("aria-describedby", id);
+      } else if (certo && nota) { nota.remove(); campo.removeAttribute("aria-describedby"); }
+      caixa.classList.toggle("com-falta", !certo);
+      campo.setAttribute("aria-invalid", certo ? "false" : "true");
+    });
+    if (!faltam.length && aviso.classList.contains("erro")) { aviso.className = "aviso-form"; aviso.textContent = ""; }
+    return faltam;
+  }
 
   // ---------------------------------------------------------------------------
   // Envio
@@ -481,18 +548,16 @@
       investimento: limpar(d.get("investimento"), 40),
       atendimento: limpar(d.get("atendimento"), 40),
       respostas: respostasDadas(),
-      site_da_empresa: limpar(d.get("site_da_empresa"), 100),   // campo-isca: gente não vê, robô preenche
+      site_da_empresa: limpar(d.get("conferencia_x9"), 100),   // campo-isca: gente não vê, robô preenche
       segundos: Math.round((Date.now() - abertoEm) / 1000)
     };
 
-    var faltas = [];
-    if (!pedido.opcao) faltas.push("escolha o que você precisa");
-    if (pedido.descricao.length < 10) faltas.push("conte um pouco mais na descrição");
-    if (pedido.nome.length < 2) faltas.push("informe o seu nome");
-    if (pedido.whatsapp.replace(/\D/g, "").length < 10) faltas.push("informe o WhatsApp com DDD");
-    if (!d.get("aceite")) faltas.push("marque a autorização de uso dos dados");
-    if (faltas.length) {
-      mostrar("erro", "Falta pouco: " + escapar(faltas.join("; ")) + ".");
+    jaTentou = true;
+    var faltam = conferirFaltas();
+    if (faltam.length) {
+      mostrar("erro", faltam.length === 1 ? "Falta 1 campo. Está marcado em vermelho." : "Faltam " + faltam.length + " campos. Estão marcados em vermelho.");
+      faltam[0].focus({ preventScroll: true });
+      faltam[0].closest("fieldset, .campo, .aceite").scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
 
@@ -519,18 +584,41 @@
 
     botao.disabled = true;
     botao.textContent = "Enviando pedido...";
-    // text/plain evita a consulta prévia (preflight) que o Apps Script não responde.
-    fetch(cfg.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(pedido) })
+    // O servidor descarta, sem avisar, o que chega em menos de 5 segundos (trava contra robô). Quem abre o link já preenchido pode ser rápido: espera completar 6.
+    var espera = Math.max(0, 6000 - (Date.now() - abertoEm));
+    var corta = new AbortController(), relogio;
+    new Promise(function (ok) { setTimeout(ok, espera); })
+      .then(function () {
+        pedido.segundos = Math.round((Date.now() - abertoEm) / 1000);
+        relogio = setTimeout(function () { corta.abort(); }, 40000);
+        // text/plain evita a consulta prévia (preflight) que o Apps Script não responde.
+        return fetch(cfg.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(pedido), signal: corta.signal });
+      })
       .then(function (r) { return r.json(); })
       .then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.erro) || "resposta inesperada");
-        form.reset();
-        mostrar("ok", "<h3>Pedido enviado</h3>Recebi o seu pedido, " + escapar(pedido.nome.split(" ")[0]) + ". Respondo pelo contato que você escolheu.");
+        if (!r || !r.ok) { var e = new Error("recusado"); e.motivo = r && r.erro; throw e; }
+        jaTentou = false;
+        form.reset(); apagarRascunho();
+        document.getElementById("ja-pronto").hidden = true;
+        aviso.className = "aviso-form"; aviso.textContent = "";
+        var ok = document.getElementById("enviado");
+        ok.innerHTML = "<h3>Pedido enviado</h3><p>Chegou aqui, " + escapar(pedido.nome.split(" ")[0]) + ". Eu respondo por " + escapar(({ "Ligação": "ligação", "Chamada de vídeo": "chamada de vídeo" })[pedido.atendimento] || "mensagem no WhatsApp") + ", no número " + escapar(pedido.whatsapp) + ".</p><p>Não precisa enviar de novo.</p>";
+        var outro = document.createElement("button");
+        outro.type = "button"; outro.textContent = "Fazer outro pedido";
+        outro.addEventListener("click", function () { ok.hidden = true; form.hidden = false; abertoEm = Date.now(); });
+        ok.appendChild(outro);
+        form.hidden = true; ok.hidden = false;
+        document.getElementById("pedido-sub").textContent = "";
+        ok.focus({ preventScroll: true });
+        document.getElementById("pedido").scrollIntoView({ behavior: "smooth" });
       })
-      .catch(function () {
-        mostrar("erro", "O pedido não foi enviado. Confira a internet e toque em \"Enviar pedido\" de novo. O que você escreveu continua na tela.");
+      .catch(function (e) {
+        mostrar("erro", /muitos pedidos/.test(e.motivo || "")
+          ? "Chegaram muitos pedidos agora. Tente de novo daqui a uma hora: o que você escreveu fica guardado neste aparelho."
+          : "O pedido ainda não foi enviado. Confira a internet e toque em \"Enviar pedido\" de novo. O que você escreveu está guardado neste aparelho.");
       })
       .then(function () {
+        clearTimeout(relogio);
         botao.disabled = false;
         botao.textContent = "Enviar pedido";
       });
